@@ -73,6 +73,12 @@ sha2 = "0.11"
 hex = "0.4"
 # No-echo password read from the terminal, for plain output.
 rpassword = "7"
+
+# Exporting the signing identity for LCSign/Ksign (src/export.rs): the same
+# crates isideload uses for its own .p12, already in the tree.
+apple-codesign-quick = "0.1.0"
+p12-keystore = { version = "0.3.0-rc4", package = "isideload-p12-keystore" }
+sha1 = "0.11"
 # The live screen: the terminal's size, and keys one at a time (termios). Already
 # in the tree through tokio and rpassword.
 libc = "0.2"

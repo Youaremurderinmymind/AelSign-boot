@@ -6,6 +6,29 @@ Account, from the Linux shell of [Open Minis](https://apps.apple.com/app/id67591
 Open Minis 1.16 (App Store, 2026-11-14) AelSign pairs the iPhone with itself too
 ([below](#pairing-in-minis)), so it needs 1.16 or later.
 
+## Signing apps that sign for themselves
+
+AelSign can install any IPA, not only SideInstaller, and it leaves the signing
+identity behind for apps like [LCSign] or [Ksign], which sign on the phone with
+a certificate you import:
+
+```sh
+aelsign --ipa "https://res.lcsignx.com/p/LCSign.ipa?sign=..."   # LCSign
+aelsign --ipa https://github.com/Nyasami/Ksign/releases/download/v1.6/Ksign.ipa
+```
+
+After the signature, `~/.aelsign/export/` gets:
+
+- `<bundle id>.p12` — the signing certificate and its private key, protected
+  with the password `aelsign`;
+- `<bundle id>.mobileprovision` — the profile Apple issued for that bundle.
+
+Point the app's "import certificate" at those two files. `--ipa` accepts a
+local path too, when the IPA is in a folder mounted in Minis (Settings › Mount
+External Folders).
+
+[LCSign]: https://lcsignx.com
+
 ## What AelSign is
 
 AelSign is a fork of [siboot](https://github.com/FrizzleM/siboot) by Frizzle

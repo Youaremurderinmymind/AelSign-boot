@@ -29,6 +29,7 @@ mod account;
 mod bridge;
 mod devmode;
 mod download;
+mod export;
 mod fail;
 #[cfg(test)]
 mod fake_iphone;
@@ -570,6 +571,14 @@ async fn pipeline(args: &Args) -> Result<()> {
         Some(version) => format!("{} {version} signed", signed.name),
         None => format!("{} signed", signed.name),
     });
+
+    if let Some(exported) = export::write(&signed.app_dir, &args.home, &signed.bundle_id)? {
+        ui::ok(&format!(
+            "certificate and profile for LCSign/Ksign are in {} (p12 password: {})",
+            exported.dir.display(),
+            export::PASSWORD
+        ));
+    }
 
     ui::step(6, "Installing it");
     let mut connection = match mobile::reuse(kept).await {
