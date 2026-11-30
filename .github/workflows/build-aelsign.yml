@@ -1,10 +1,3 @@
-# Builds the AelSign binary for the iPhone (aarch64 Linux musl) in the cloud,
-# so nothing has to be installed on Windows or macOS.
-#
-#   Actions → build-aelsign → Run workflow
-#
-# The finished binary is attached to the run as "aelsign-aarch64"; drop it in
-# minis/bin/aelsign-aarch64, run tools/update-checksum.sh, and commit both.
 name: build-aelsign
 on:
   workflow_dispatch:
@@ -22,23 +15,34 @@ jobs:
         with:
           submodules: recursive
 
-      # The whole repo is mounted at /work (main.rs reaches ../SideInstaller),
-      # and the build runs in the cross-rs image, which carries the
-      # aarch64-linux-musl gcc/ar and a Rust toolchain.
+      # The cross-rs image carries the aarch64-linux-musl gcc/ar; Rust is
+      # installed inside it so the toolchain is current (edition 2024).
       - name: Build
         run: |
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/work" \
             -w /work/minis \
             -e CARGO_TERM_COLOR=always \
-            -e PATH=/usr/local/cargo/bin:/root/.cargo/bin:/usr/local/bin:/usr/bin:/bin:/bin \
             ghcr.io/cross-rs/aarch64-unknown-linux-musl:edge \
             bash -c 'set -eux
-              command -v cargo || ls -la /usr/local/cargo/bin /root/.cargo/bin || true
-              rustc --version
-              cargo --version
               apt-get update -qq
-              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends cmake perl
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends cmake perl curl ca-certificates
+              find / -maxdepth 4 -name "aarch64-linux-musl-gcc" 2>/dev/null | head -3
+              export PATH="/root/.cargo/bin:$PATH"
+              if ! command -v cargo >/dev/null; then
+                curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --target aarch64-unknown-linux-musl
+              else
+                rustup target add aarch64-unknown-linux-musl || true
+              fi
+              . /root/.cargo/env 2>/dev/null || true
+              rustc --version; cargo --version
+              GCC=$(command -v aarch64-linux-musl-gcc || find / -name "aarch64-linux-musl-gcc" 2>/dev/null | head -1)
+              AR=$(command -v aarch64-linux-musl-ar || find / -name "aarch64-linux-musl-ar" 2>/dev/null | head -1)
+              echo "gcc=$GCC ar=$AR"
+              export CC_aarch64_unknown_linux_musl="$GCC"
+              export CXX_aarch64_unknown_linux_musl="${GCC%gcc}g++"
+              export AR_aarch64_unknown_linux_musl="$AR"
+              export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER="$GCC"
               cargo build --release --target aarch64-unknown-linux-musl --bin aelsign'
 
       - uses: actions/upload-artifact@v4
