@@ -587,8 +587,10 @@ async fn pipeline(args: &Args) -> Result<()> {
 
     // Which app to install, asked before signing: SideInstaller's release is
     // what step 1 already has; the other two are downloaded here.
-    let ipa = match (args.ipa.as_deref(), ipa) {
-        (None, kept) => {
+    let ipa = if args.ipa.is_some() {
+        ipa
+    } else {
+        {
             let options = vec![
                 "SideInstaller — latest release".to_string(),
                 "Ksign — v1.6".to_string(),
@@ -613,10 +615,9 @@ async fn pipeline(args: &Args) -> Result<()> {
                         })?;
                     Some(download::get(&with_ipa(args, &url), download::Mode::Get).await?)
                 }
-                _ => kept,
+                _ => ipa,
             }
         }
-        _ => ipa,
     };
 
     ui::step(5, "Signing SideInstaller for this iPhone");
