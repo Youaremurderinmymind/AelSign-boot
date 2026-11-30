@@ -27,7 +27,7 @@ use crate::{ui, Args, VERSION};
 /// The release Side by Side installs (`SideBySideView.releaseIPA`). GitHub
 /// answers it with a redirect to the latest release's own download.
 pub const RELEASE_IPA: &str =
-    "https://github.com/Youaremurderinmymind/SideInstaller/releases/latest/download/SideInstaller.ipa";
+    "https://github.com/FrizzleM/SideInstaller/releases/latest/download/SideInstaller.ipa";
 
 /// The kept release, and what it is.
 const KEPT_IPA: &str = "SideInstaller.ipa";
@@ -608,7 +608,7 @@ mod tests {
     fn the_tag_is_read_from_the_release_download() {
         let tag = |url: &str| tag_of(url);
         assert_eq!(
-            tag("https://github.com/Youaremurderinmymind/SideInstaller/releases/download/v2.1.1/SideInstaller.ipa"),
+            tag("https://github.com/FrizzleM/SideInstaller/releases/download/v2.1.1/SideInstaller.ipa"),
             Some("v2.1.1".into())
         );
         assert_eq!(
