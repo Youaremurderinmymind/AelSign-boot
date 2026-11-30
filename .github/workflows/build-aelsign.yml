@@ -1,0 +1,51 @@
+# Builds the AelSign binary for the iPhone (aarch64 Linux musl) in the cloud, so
+# nothing has to be installed on Windows or macOS.
+#
+#   Actions → build-aelsign → Run workflow
+#
+# The finished binary is attached to the run as "aelsign-aarch64"; drop it in
+# minis/bin/aelsign-aarch64, run tools/update-checksum.sh, and commit both.
+name: build-aelsign
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "minis/**"
+      - "SideInstaller/**"
+      - ".github/workflows/build-aelsign.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+
+      - name: Cross toolchain (musl, aarch64) + build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake perl clang
+          curl -fsSLo /tmp/musl.tgz https://musl.cc/aarch64-linux-musl-cross.tgz
+          sudo tar -xzf /tmp/musl.tgz -C /opt
+          echo "/opt/aarch64-linux-musl-cross/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        working-directory: minis
+        env:
+          CC_aarch64_unknown_linux_musl: aarch64-linux-musl-gcc
+          CXX_aarch64_unknown_linux_musl: aarch64-linux-musl-g++
+          AR_aarch64_unknown_linux_musl: aarch64-linux-musl-ar
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: aarch64-linux-musl-gcc
+          RUSTFLAGS: -C target-feature=+crt-static -C relocation-model=static
+        run: cargo build --release --target aarch64-unknown-linux-musl --bin aelsign
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aelsign-aarch64
+          path: minis/target/aarch64-unknown-linux-musl/release/aelsign
+          if-no-files-found: error

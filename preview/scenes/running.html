@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>AelSign</title>
+<!--
+  AelSign's run, served by AelSign itself on this iPhone's loopback (src/web.rs)
+  and shown in Open Minis's browser. It reads the run as server-sent events
+  from `events`, answers AelSign's questions by POSTing to `answer`, and stops
+  it with `stop`. Every URL is relative: the page's own path carries the key
+  that lets it in.
+
+  A terminal for the phone: monospace everywhere, a CRT scanline wash, violet
+  neon on near-black, box-drawing corners, `> _` prompts and a blinking caret.
+  The hero shot is assets/hero.jpg, inlined as a data: URI (the page is served
+  from inside the binary, so it may not fetch anything).
+-->
+<style>
+:root{
+  --void:#050309; --deep:#0a0714; --panel:#0d0919; --raise:#140e24;
+  --line:#2a1d47; --line-2:#3d2b66;
+  --ink:#ece7ff; --dim:#9a8fc0; --faint:#6a5f8d;
+  --violet:#a259ff; --magenta:#ff3ec8; --lime:#8dff5a; --amber:#ffc857; --red:#ff4d6d;
+  --glow:0 0 0 1px rgba(162,89,255,.35), 0 0 22px -6px rgba(162,89,255,.55);
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,"Cascadia Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{color-scheme:dark;background:var(--void);-webkit-text-size-adjust:100%}
+body{
+  margin:0;min-height:100dvh;background:var(--void);color:var(--ink);
+  font:400 15px/1.5 var(--mono);-webkit-font-smoothing:antialiased;
+  letter-spacing:.01em;overflow-x:hidden;
+}
+/* the room the terminal sits in: violet haze, grid, scanlines, flicker */
+body::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(70% 45% at 78% -8%,rgba(162,89,255,.28),transparent 62%),
+    radial-gradient(55% 40% at 4% 12%,rgba(255,62,200,.10),transparent 65%),
+    linear-gradient(180deg,#0a0614 0%,#050309 55%,#050309 100%);
+}
+body::after{
+  content:"";position:fixed;inset:0;z-index:2;pointer-events:none;opacity:.5;
+  background:
+    repeating-linear-gradient(180deg,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.35) 2px 3px),
+    repeating-linear-gradient(90deg,rgba(162,89,255,.05) 0 1px,transparent 1px 46px);
+  animation:flicker 7s steps(1) infinite;
+}
+@keyframes flicker{0%,96%,100%{opacity:.5}97%{opacity:.38}98%{opacity:.58}}
+main{position:relative;z-index:3;max-width:34rem;margin:0 auto;
+  padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 28px)}
+h1,h2,p,ol,ul,figure{margin:0}
+ol,ul{padding:0;list-style:none}
+button,input{font:inherit;color:inherit}
+
+/* ---------- window chrome ---------- */
+.term{border:1px solid var(--line);border-radius:10px;background:linear-gradient(180deg,rgba(20,14,36,.94),rgba(10,7,20,.94));box-shadow:0 30px 60px -40px #000,inset 0 1px 0 rgba(255,255,255,.04);overflow:hidden}
+.chrome{display:flex;align-items:center;gap:6px;padding:9px 11px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--line-2)}
+.dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
+.chrome-title{margin-left:8px;flex:1;min-width:0;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chrome-title b{color:var(--dim);font-weight:500}
+.ver{font-size:10px;color:var(--violet);border:1px solid var(--line);border-radius:3px;padding:2px 5px}
+.term-body{padding:12px 13px 13px}
+.brand{display:flex;align-items:center;gap:9px}
+.avatar{flex:none;width:30px;height:30px;border-radius:6px;overflow:hidden;border:1px solid var(--line-2);box-shadow:var(--glow)}
+.avatar img{width:100%;height:100%;object-fit:cover;object-position:70% 16%;filter:contrast(1.15) saturate(1.1)}
+.word{flex:1;font-size:17px;font-weight:700;letter-spacing:.02em;text-transform:none}
+.word b{color:var(--violet);font-weight:700;text-shadow:0 0 14px rgba(162,89,255,.55)}
+.stop{height:30px;padding:0 11px;border:1px solid var(--line-2);background:transparent;color:var(--dim);
+  font-size:11px;letter-spacing:.12em;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.stop:active{transform:translateY(1px)}
+.stop.armed{color:var(--red);border-color:var(--red);box-shadow:0 0 16px -4px var(--red)}
+.overall{margin-top:11px;height:4px;background:#170f2a;border:1px solid var(--line);position:relative;overflow:hidden}
+.overall>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--violet),var(--magenta));
+  box-shadow:0 0 12px var(--violet);transition:width .4s cubic-bezier(.22,1,.36,1)}
+
+/* ---------- hero ---------- */
+.hero{margin-top:14px}
+.shot{position:relative;border:1px solid var(--line-2);overflow:hidden;background:#0b0716;
+  clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}
+.shot img{display:block;width:100%;height:auto;filter:contrast(1.08) saturate(1.05)}
+.shot::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(5,3,9,0) 40%,rgba(5,3,9,.72) 100%),
+             repeating-linear-gradient(180deg,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.25) 2px 3px)}
+.shot figcaption{position:absolute;left:10px;bottom:8px;z-index:2;font-size:10px;letter-spacing:.22em;
+  text-transform:uppercase;color:rgba(236,231,255,.75)}
+.shot figcaption b{color:var(--magenta);font-weight:600}
+.tagline{display:flex;align-items:baseline;gap:8px;margin-top:15px;font-size:19px;line-height:1.32;font-weight:600;letter-spacing:-.01em}
+.ps1{flex:none;color:var(--lime)}
+.tagline .cmd{min-width:0}
+.caret{flex:none;display:inline-block;width:9px;height:17px;background:var(--violet);box-shadow:0 0 12px var(--violet);animation:blink 1.05s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.keep{display:flex;gap:8px;margin-top:9px;font-size:12.5px;line-height:1.5;color:var(--dim)}
+.keep::before{content:">";flex:none;color:var(--amber)}
+.banner{margin-top:12px;padding:11px 12px;border:1px solid var(--line-2);border-left:3px solid var(--dim);
+  background:rgba(20,14,36,.7);font-size:12.5px;line-height:1.55;color:var(--dim)}
+.banner[data-tone=warn]{border-left-color:var(--amber);color:var(--ink);background:rgba(255,200,87,.05)}
+.banner[data-tone=done]{border-left-color:var(--lime);color:var(--ink);background:rgba(141,255,90,.05)}
+</style>
+
+<style>
+/* ---------- the run, as a log ---------- */
+.steps{margin-top:18px;border-top:1px dashed var(--line)}
+.step{padding:11px 0 13px;border-bottom:1px dashed var(--line)}
+.head{display:flex;align-items:center;gap:8px;min-height:18px}
+.mark{flex:none;width:24px;font-size:12px;color:var(--faint);letter-spacing:0}
+.step[data-state=active] .mark{color:var(--violet)}
+.step[data-state=done] .mark{color:var(--lime)}
+.step[data-state=failed] .mark{color:var(--red)}
+.name{flex:none;max-width:11rem;font-size:12.5px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.step[data-state=active] .name{color:var(--ink)}
+.step[data-state=done] .name{color:var(--dim)}
+.lead{flex:1;min-width:6px;border-bottom:1px dotted var(--line-2);transform:translateY(-3px)}
+.time{flex:none;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.line{margin:4px 0 0 32px;font-size:12.5px;line-height:1.5;color:var(--dim);overflow-wrap:anywhere}
+.line:empty{display:none}
+.step[data-state=active] .line{color:var(--ink)}
+.step[data-state=active] .line::after{content:"▊";margin-left:3px;color:var(--violet);animation:blink 1.05s steps(1) infinite}
+.step[data-state=failed] .line{color:var(--red)}
+.meter{margin:9px 0 0 32px}
+.meter:empty{display:none}
+.meter-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:5px;font-size:11px}
+.meter-label{color:var(--dim);text-transform:uppercase;letter-spacing:.12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meter-value{flex:none;color:var(--faint)}
+.track{height:10px;border:1px solid var(--line);background:#120b22;overflow:hidden}
+.fill{height:100%;width:0;background:repeating-linear-gradient(90deg,var(--violet) 0 7px,rgba(0,0,0,0) 7px 9px);
+  box-shadow:0 0 14px -2px var(--violet);transition:width .34s cubic-bezier(.22,1,.36,1)}
+.entries{margin:7px 0 0 32px}
+.entries:empty{display:none}
+.entry{display:flex;gap:8px;padding:2px 0;font-size:12px;line-height:1.5;color:var(--dim);overflow-wrap:anywhere}
+.entry-ico{flex:none;width:12px;text-align:center;color:var(--faint)}
+.entry.ok .entry-ico{color:var(--lime)}
+.entry.warn .entry-ico{color:var(--amber)}
+.entry.warn .entry-text{color:var(--ink)}
+.entry.detail .entry-text{color:var(--faint);font-size:11.5px}
+body:not(.details) .entry.detail,body:not(.details) .step[data-state=done] .entry.ok{display:none}
+.after{margin-top:14px}
+.after:empty{display:none}
+
+/* ---------- a question ---------- */
+.sheet{position:relative;margin:12px 0 2px;padding:15px;border:1px solid var(--line-2);background:rgba(13,9,25,.97);box-shadow:var(--glow)}
+.sheet::before,.sheet::after{content:"";position:absolute;width:11px;height:11px;border:1px solid var(--violet)}
+.sheet::before{top:-1px;left:-1px;border-right:0;border-bottom:0}
+.sheet::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+.sheet[aria-busy=true]{opacity:.55;pointer-events:none}
+.sheet-eyebrow{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--violet)}
+.sheet-eyebrow::before{content:"> ";color:var(--faint)}
+.ask-title{margin-top:7px;font-size:16px;font-weight:700;line-height:1.35;letter-spacing:-.005em}
+.field{display:block;margin-top:14px}
+.field-label{display:block;margin-bottom:6px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+.input{width:100%;height:44px;padding:0 11px;border:1px solid var(--line-2);border-radius:0;background:#0a0716;font-size:16px;outline:none;appearance:none;-webkit-appearance:none}
+.input::placeholder{color:var(--faint)}
+.input:focus{border-color:var(--violet);box-shadow:0 0 0 1px var(--violet),0 0 18px -6px var(--violet)}
+.code{position:relative;display:block;width:max-content;max-width:100%;margin-top:14px}
+.boxes{display:flex;gap:6px}
+.box{display:grid;place-items:center;width:39px;height:52px;border:1px solid var(--line-2);background:#0a0716;font-size:23px;font-weight:700;font-variant-numeric:tabular-nums}
+.box:nth-child(4){margin-left:8px}
+.box.next{border-color:var(--violet);box-shadow:0 0 16px -6px var(--violet)}
+.code-input{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:transparent;color:transparent;caret-color:transparent;font-size:16px;outline:none}
+.hints{margin-top:12px}
+.hint{position:relative;padding:2px 0 2px 14px;font-size:12px;line-height:1.5;color:var(--dim)}
+.hint::before{content:"-";position:absolute;left:0;color:var(--faint)}
+.hint.warn{color:var(--ink)}
+.hint.warn::before{content:"!";color:var(--amber)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}
+.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 15px;border:1px solid var(--line-2);border-radius:0;background:transparent;color:var(--ink);font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s,color .15s,box-shadow .15s,transform .1s}
+.button:active{transform:translateY(1px)}
+.button:disabled{opacity:.45}
+.button.primary{background:var(--violet);border-color:var(--violet);color:#0a0714;box-shadow:0 0 22px -8px var(--violet)}
+.button.secondary{color:var(--dim)}
+.button.quiet{border-color:transparent;color:var(--faint);padding:0 10px}
+.button .discord{width:16px;height:16px}
+.choices{display:grid;gap:8px;margin-top:13px}
+.button.choice{justify-content:flex-start;width:100%;height:auto;min-height:46px;padding:11px 12px;line-height:1.4;text-align:left;letter-spacing:.02em;text-transform:none;font-size:13.5px;font-weight:500;color:var(--ink)}
+.button.choice .idx{flex:none;color:var(--violet);font-size:12px}
+.button.choice .chev{margin-left:auto;flex:none;color:var(--faint)}
+.button.choice:hover{background:rgba(162,89,255,.08)}
+.ready-steps{margin-top:12px;counter-reset:ready}
+.ready-step{display:flex;gap:9px;padding:4px 0;font-size:12.5px;line-height:1.5;color:var(--dim)}
+.ready-step::before{counter-increment:ready;content:"[" counter(ready) "]";flex:none;color:var(--violet);font-size:11px;line-height:1.7}
+.ready-notes{margin-top:9px}
+.ready-note{padding:2px 0 2px 26px;font-size:11.5px;line-height:1.5;color:var(--faint)}
+.ready-steps:empty{display:none}
+.ready-steps:empty+.ready-notes{margin-top:12px}
+.ready-steps:empty+.ready-notes .ready-note{padding-left:0;font-size:12.5px;color:var(--dim)}
+/* the yearly certificate, sold through a Discord ticket */
+.help{margin-top:13px;padding:12px;border:1px solid var(--line);border-left:2px solid var(--magenta);background:rgba(255,62,200,.04)}
+.help-eyebrow{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--magenta)}
+.help p{margin-top:7px;font-size:12px;line-height:1.55;color:var(--dim)}
+.help .button{margin-top:11px;width:100%}
+.help .button.secondary{border-color:var(--magenta);color:var(--ink)}
+</style>
+<style>
+/* ---------- the pairing code ---------- */
+.seal{position:relative;margin:12px 0 2px;padding:15px;border:1px solid var(--line-2);border-left:2px solid var(--lime);background:rgba(13,9,25,.97)}
+.seal-title{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--lime)}
+.seal-title::before{content:"# ";color:var(--faint)}
+.seal-digits{display:flex;gap:7px;margin-top:13px}
+.seal-digit{display:grid;place-items:center;width:41px;height:54px;border:1px solid var(--line-2);background:#0a0716;font-size:25px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink);box-shadow:0 0 20px -10px var(--violet)}
+.seal-digit:nth-child(4){margin-left:9px}
+.seal-note{margin-top:11px;font-size:11.5px;line-height:1.55;color:var(--dim)}
+
+/* ---------- how it ended ---------- */
+.verdict{position:relative;margin-top:18px;padding:16px;border:1px solid var(--line-2);background:rgba(13,9,25,.97)}
+.verdict::before,.verdict::after{content:"";position:absolute;width:11px;height:11px;border:1px solid currentColor}
+.verdict::before{top:-1px;left:-1px;border-right:0;border-bottom:0}
+.verdict::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+.verdict[data-tone=good]{color:var(--lime);box-shadow:0 0 30px -18px var(--lime)}
+.verdict[data-tone=bad]{color:var(--red);box-shadow:0 0 30px -18px var(--red)}
+.stamp{font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:inherit}
+.stamp svg{display:none}
+.verdict-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:10px}
+.verdict-title{font-size:17px;font-weight:700;line-height:1.3;color:var(--ink)}
+.verdict-took{flex:none;font-size:11px;color:var(--faint)}
+.verdict>p{margin-top:9px;font-size:12.5px;line-height:1.6;color:var(--dim)}
+.verdict>.button{margin-top:14px}
+.cause{margin-top:11px;font-size:11.5px;color:var(--faint)}
+.cause summary{cursor:pointer;user-select:none}
+.cause p{margin-top:6px;font-size:11px;line-height:1.55;color:var(--dim);overflow-wrap:anywhere}
+
+/* ---------- footer ---------- */
+footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px;padding-top:12px;border-top:1px dashed var(--line);font-size:10.5px;line-height:1.6;color:var(--faint)}
+.credit b{color:var(--dim);font-weight:500}
+.switch{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;white-space:nowrap;color:var(--faint);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.track-sw{display:inline-block;width:13px;height:13px;border:1px solid var(--line-2);position:relative}
+.switch input:checked+.track-sw{border-color:var(--violet)}
+.switch input:checked+.track-sw::after{content:"";position:absolute;inset:2px;background:var(--violet)}
+:where(button,a,summary,label):focus-visible{outline:1px solid var(--violet);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+}
+</style>
+
+</head>
+<body>
+<main>
+  <header class="term">
+    <div class="chrome">
+      <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+      <span class="chrome-title"><b>aelsign</b> — aelsign@iphone: ~</span>
+      <span class="ver" id="version"></span>
+    </div>
+    <div class="term-body">
+      <div class="brand">
+        <span class="avatar"><img id="avatar" alt="" src="data:image/jpeg;base64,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AAAAAAAAAAAAAAAGYgIAAAAAAAAAAAAAUk88E8sAAAAAAn/s8AAAAAAAAAAAA08ztNOes9+PhJARR8sdEBXrqAAAAAAMHc88408ow846QJCU80082LlIAACC+888488888E8UwJOFymYQjShhiAASM+888888880sc48888FAAAAAAAAAAZ+840888888s8oc88880nAAAAAAABX0c8s8888488s880Y0888sDAAAAAAAAK888088880k488008882QgAAAAAAAZZ08w88880sk80k80Y80eAAAAAAAA9ujY8w888888844um0088gAAAAAAAAAgAHX8888888044acKEovcAAAAAAAAAAAPVt883880ckMcc88pxxAAAAAAAAAAAA9dO5/7cp8c88840uACAAAAAAAAAAAAAyARg1Pcccw+U88rAAAAAAAAAAAAAAAEAAAAk888M88889vIAAAAAAAAsAAEMIAAIKc888888888s8hAAIAAAA//xAAeEQEAAgEFAQEAAAAAAAAAAAABABEwECExQEFRIP/aAAgBAwEBPxDp0uoqIffcFS9PDOgj8y1/FstLwMEdEuJWpXmVlZeECv7QRbkL8ZvOH7HBs/FxMU5hrXQx+YSCUlJRKQBrUo6Vm2P49PiDeFFlA6qswvzqfXCtTmJXSrhWWeYAju9L7yD2JT0DmCmsgUQ+wLYm+2lY6jTec5UtDUreCoNp8acMB0CuglzYSt5yuWYH51fLCNQvz06MgiFsH//EACMRAQACAgEFAQADAQAAAAAAAAEAESExMBAgQEFRYYGRwfD/2gAIAQIBAT8Q8MyUbFMteZyRqKWPT/G59kx3SbZlstlvsD0wP3B7InZU27oBpiOddcZlP1gdZj6ifoJcEo79szDYHGSwuB9SlrO4ag8UTLdiNmE+phNc1u4GskFaSbsn3T6p6C4oVU/OBYqbIiF9VHyFgbiK3wTot8ZH1i3l8JFZBsN8CTRPXB+RRk8RFZFNcOIPhgrRPb/Wa4AudxLncRU+FbgZ4WChbLNk0SBpf9XId2Kn88mNXuWXGO0BGKn75KAlafUWiXv0dL/hxqFIldEQB5aD6JWDu5kfglmmmC1fcBs2aiizcWL44LEvQBRzUG5WbhMoxj0Da/UvU11rtFXiv9bhd0mNwfDxBt5NMxS2Hg//xAAqEAEAAQMDAwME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"></span>
+        <span class="word">Ael<b>Sign</b></span>
+        <button type="button" class="stop" id="stop" hidden>[ STOP ]</button>
+      </div>
+      <div class="overall" aria-hidden="true"><i id="overall"></i></div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <figure class="shot">
+      <img id="hero" alt="AelSign" src="data:image/jpeg;base64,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AAAAAAAAAAAAAAAGYgIAAAAAAAAAAAAAUk88E8sAAAAAAn/s8AAAAAAAAAAAA08ztNOes9+PhJARR8sdEBXrqAAAAAAMHc88408ow846QJCU80082LlIAACC+888488888E8UwJOFymYQjShhiAASM+888888880sc48888FAAAAAAAAAAZ+840888888s8oc88880nAAAAAAABX0c8s8888488s880Y0888sDAAAAAAAAK888088880k488008882QgAAAAAAAZZ08w88880sk80k80Y80eAAAAAAAA9ujY8w888888844um0088gAAAAAAAAAgAHX8888888044acKEovcAAAAAAAAAAAPVt883880ckMcc88pxxAAAAAAAAAAAA9dO5/7cp8c88840uACAAAAAAAAAAAAAyARg1Pcccw+U88rAAAAAAAAAAAAAAAEAAAAk888M88889vIAAAAAAAAsAAEMIAAIKc888888888s8hAAIAAAA//xAAeEQEAAgEFAQEAAAAAAAAAAAABABEwECExQEFRIP/aAAgBAwEBPxDp0uoqIffcFS9PDOgj8y1/FstLwMEdEuJWpXmVlZeECv7QRbkL8ZvOH7HBs/FxMU5hrXQx+YSCUlJRKQBrUo6Vm2P49PiDeFFlA6qswvzqfXCtTmJXSrhWWeYAju9L7yD2JT0DmCmsgUQ+wLYm+2lY6jTec5UtDUreCoNp8acMB0CuglzYSt5yuWYH51fLCNQvz06MgiFsH//EACMRAQACAgEFAQADAQAAAAAAAAEAESExMBAgQEFRYYGRwfD/2gAIAQIBAT8Q8MyUbFMteZyRqKWPT/G59kx3SbZlstlvsD0wP3B7InZU27oBpiOddcZlP1gdZj6ifoJcEo79szDYHGSwuB9SlrO4ag8UTLdiNmE+phNc1u4GskFaSbsn3T6p6C4oVU/OBYqbIiF9VHyFgbiK3wTot8ZH1i3l8JFZBsN8CTRPXB+RRk8RFZFNcOIPhgrRPb/Wa4AudxLncRU+FbgZ4WChbLNk0SBpf9XId2Kn88mNXuWXGO0BGKn75KAlafUWiXv0dL/hxqFIldEQB5aD6JWDu5kfglmmmC1fcBs2aiizcWL44LEvQBRzUG5WbhMoxj0Da/UvU11rtFXiv9bhd0mNwfDxBt5NMxS2Hg//xAAqEAEAAQMDAwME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">
+      <figcaption><b>//</b> signing on-device</figcaption>
+    </figure>
+    <h1 class="tagline"><span class="ps1">$</span><span class="cmd" id="tagline">connecting to aelsign</span><span class="caret" aria-hidden="true"></span></h1>
+    <p class="keep" id="keep" hidden></p>
+    <p class="banner" id="banner" role="status" hidden></p>
+  </section>
+
+  <ol class="steps" id="steps" aria-live="polite"></ol>
+  <section class="verdict" id="outcome" hidden></section>
+  <ul class="entries after" id="after"></ul>
+  <form class="sheet" id="ask" hidden novalidate></form>
+
+  <footer>
+    <span class="credit"><b>aelsign</b> · based on siboot by Frizzle<br>MIT · runs on your iPhone</span>
+    <label class="switch"><input type="checkbox" id="details"><span class="track-sw"></span>details</label>
+  </footer>
+</main>
+<script>
+window.__AELEVENTS__ = [{"t":"header","version":"0.22.0","tagline":"Installs SideInstaller on this iPhone, signed with your own Apple ID.","note":"Keep Minis open until AelSign is done: iOS pauses it in the background."},{"t":"plan","steps":["Check","Pairing","Connect","Apple ID","Sign","Install","Handover"]},{"t":"step","n":1,"title":"Checking this iPhone","at":1795996800000},{"t":"done","summary":"iPhone 17,2 · iOS 27.1 · Developer Mode on","at":1795996804000},{"t":"ok","text":"LocalDevVPN is connected (10.7.0.1)","at":1795996803000},{"t":"step","n":2,"title":"Pairing with this iPhone","at":1795996806000},{"t":"done","summary":"Paired; the pairing file is saved","at":1795996809000},{"t":"step","n":3,"title":"Connecting over the tunnel","at":1795996812000},{"t":"status","text":"Opening the remote service discovery tunnel","at":1795996814000},{"t":"warn","text":"The pairing service was on port 54666, not 49152","at":1795996813000},{"t":"progress","label":"Downloading SideInstaller","done":7600000,"total":11400000,"bytes":true,"at":1795996816000},{"t":"ok","text":"Tunnel up; installation_proxy answered","at":1795996818000},{"t":"detail","text":"rsd handshake 6f2a91c4 · cdtunnel mtu 8192 · afc opened","at":1795996818000},{"t":"detail","text":"GET https://github.com/FrizzleM/SideInstaller/releases/latest → 200","at":1795996817000}];
+(function(){
+  class FakeSource {
+    constructor(){
+      this.listeners = {};
+      setTimeout(() => {
+        if (this.onopen) this.onopen();
+        (async () => {
+          for (const e of window.__AELEVENTS__) {
+            if (this.onmessage) this.onmessage({ data: JSON.stringify(e) });
+            await new Promise(r => setTimeout(r, 40));
+          }
+        })();
+      }, 120);
+      setInterval(() => {
+        const last = window.__AELEVENTS__[window.__AELEVENTS__.length - 1];
+        const ping = { data: JSON.stringify({ at: last && last.at ? last.at : Date.now() }) };
+        (this.listeners.ping || []).forEach((f) => f(ping));
+      }, 4000);
+    }
+    addEventListener(type, f){ (this.listeners[type] ||= []).push(f); }
+    close(){}
+  }
+  window.EventSource = FakeSource;
+  window.fetch = async () => ({ ok: true, status: 200 });
+})();
+</script>
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const put = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+
+  const stepsEl = $("steps"), askEl = $("ask"), outcomeEl = $("outcome"),
+        afterEl = $("after"), bannerEl = $("banner"), stopEl = $("stop"),
+        overallEl = $("overall");
+
+  let steps = [];
+  let active = -1;
+  let status = "";
+  let skew = 0;
+  let lastHeard = Date.now();
+  let heard = false, ended = false;
+  let asking = null;
+  let bar = null;
+  const links = [];
+  let source = null;
+
+  // Where a yearly certificate is bought: a Discord ticket.
+  const DISCORD_INVITE = "https://discord.gg/rtPHzEYXKu";
+
+  const ticket = () => {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "discord");
+    svg.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("fill", "none");
+    p.setAttribute("stroke", "currentColor");
+    p.setAttribute("stroke-width", "1.7");
+    p.setAttribute("d", "M4 9a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1.4a2.6 2.6 0 0 0 0 5.2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1.4a2.6 2.6 0 0 0 0-5.2V9Zm9-2v10");
+    svg.append(p);
+    return svg;
+  };
+
+  const now = () => Date.now() - skew;
+  const clock = (ms) => {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  };
+  const cap = (s) => (/^[a-z]+[A-Z]|^(AelSign|iOS|iPhone)\b|^[^\s.]+\.[^\s.]/.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1));
+  const mb = (bytes) => (bytes / 1048576).toFixed(1);
+
+  function heardAt(at) {
+    if (typeof at === "number") skew = Date.now() - at;
+    lastHeard = Date.now();
+    heard = true;
+  }
+
+  // A line above the run, and what put it there: "quiet", "unsent", "done".
+  let bannerWhy = "";
+  function banner(text, tone, why) {
+    bannerEl.hidden = !text;
+    bannerEl.textContent = text || "";
+    bannerEl.dataset.tone = tone || "";
+    bannerWhy = text ? why || "" : "";
+  }
+
+  function overall() {
+    if (!steps.length) return;
+    let done = 0;
+    for (const s of steps) if (s.li.dataset.state === "done") done++;
+    if (active >= 0) done += 0.4;
+    overallEl.style.width = Math.min(100, (done / steps.length) * 100) + "%";
+  }
+
+  // ---------------------------------------------------------------- steps
+
+  function plan(names) {
+    stepsEl.textContent = "";
+    steps = names.map((name, i) => {
+      const li = put("li", "step");
+      li.dataset.state = "pending";
+      const head = put("div", "head");
+      const mark = put("span", "mark", "[" + (i + 1) + "]");
+      mark.setAttribute("aria-hidden", "true");
+      const nameEl = put("span", "name", name);
+      const line = put("p", "line");
+      const meter = put("div", "meter");
+      const entries = put("ul", "entries");
+      head.append(mark, nameEl, put("span", "lead"), put("span", "time"));
+      li.append(head, line, meter, entries);
+      stepsEl.append(li);
+      return { li, mark, nameEl, head, line, meter, entries, startedAt: 0, fill: null, mLabel: null, mValue: null };
+    });
+    active = -1;
+    overall();
+  }
+
+  function settle(state, text) {
+    const s = steps[active];
+    if (!s) return;
+    s.li.dataset.state = state;
+    s.mark.textContent = state === "done" ? "[✓]" : "[✗]";
+    s.line.textContent = text ? cap(text) : "";
+    s.head.lastElementChild.textContent = "";
+    s.meter.textContent = "";
+    s.fill = null;
+    active = -1;
+    bar = null;
+    place();
+    overall();
+  }
+
+  function begin(n, title, at) {
+    if (active >= 0) settle("done", status);
+    const s = steps[n - 1];
+    if (!s) return;
+    active = n - 1;
+    status = title;
+    s.li.dataset.state = "active";
+    s.mark.textContent = "[>]";
+    s.line.textContent = cap(title);
+    s.startedAt = at;
+    s.head.lastElementChild.textContent = "0:00";
+    place();
+    overall();
+  }
+
+  function setStatus(text) {
+    status = text;
+    const s = steps[active];
+    if (s) s.line.textContent = cap(text);
+  }
+
+  function entry(kind, text) {
+    const li = put("li", "entry " + kind);
+    const ico = put("span", "entry-ico", kind === "ok" ? "✓" : kind === "warn" ? "!" : "·");
+    ico.setAttribute("aria-hidden", "true");
+    li.append(ico, put("span", "entry-text", kind === "detail" ? text : cap(text)));
+    (steps[active] ? steps[active].entries : afterEl).append(li);
+  }
+
+  function progress(e) {
+    const s = steps[active];
+    if (!s) return;
+    if (!bar || bar.label !== e.label) bar = { label: e.label, at: e.at, done: e.done };
+    const percent = e.total > 0 ? Math.min(100, Math.floor((e.done * 100) / e.total)) : 100;
+    if (!s.fill) {
+      const head = put("div", "meter-head");
+      s.mLabel = put("span", "meter-label");
+      s.mValue = put("span", "meter-value");
+      head.append(s.mLabel, s.mValue);
+      const track = put("div", "track");
+      s.fill = put("div", "fill");
+      track.append(s.fill);
+      s.meter.append(head, track);
+      s.meter.setAttribute("role", "progressbar");
+      s.meter.setAttribute("aria-valuemin", "0");
+      s.meter.setAttribute("aria-valuemax", "100");
+    }
+    s.fill.style.width = percent + "%";
+    s.meter.setAttribute("aria-valuenow", String(percent));
+    let value = e.bytes ? mb(e.done) + " / " + mb(e.total) + " MB" : percent + "%";
+    const took = e.at - bar.at, moved = e.done - bar.done;
+    if (e.bytes && took > 2000 && moved > 0 && e.done < e.total) {
+      value += " · " + clock(((e.total - e.done) * took) / moved) + " left";
+    }
+    s.mLabel.textContent = cap(e.label);
+    s.mValue.textContent = value;
+  }
+
+  function progressEnd() {
+    const s = steps[active];
+    if (s) s.meter.textContent = "";
+    bar = null;
+  }
+
+  function mount(el) {
+    const s = steps[active];
+    if (s) s.li.append(el);
+    else afterEl.after(el);
+    el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  // ---------------------------------------------------------------- code to type elsewhere
+
+  let sealEl = null;
+  function seal(e) {
+    sealEnd();
+    const code = String(e.code || "");
+    sealEl = put("section", "seal");
+    sealEl.setAttribute("role", "status");
+    sealEl.append(put("h2", "seal-title", e.title || "pairing code"));
+    const digits = put("div", "seal-digits");
+    digits.setAttribute("aria-label", code.split("").join(" "));
+    for (const d of code) {
+      const box = put("span", "seal-digit", d);
+      box.setAttribute("aria-hidden", "true");
+      digits.append(box);
+    }
+    sealEl.append(digits);
+    if (e.note) sealEl.append(put("p", "seal-note", e.note));
+    mount(sealEl);
+  }
+
+  function sealEnd() {
+    if (sealEl) sealEl.remove();
+    sealEl = null;
+  }
+
+  // ---------------------------------------------------------------- what to do in Control Center
+
+  let guideEl = null;
+  function guide(e) {
+    guideEnd();
+    guideEl = put("section", "seal guide");
+    guideEl.setAttribute("role", "status");
+    guideEl.append(put("h2", "seal-title", e.title || "on your iphone"));
+    const list = put("ol", "ready-steps");
+    for (const step of e.steps || []) list.append(put("li", "ready-step", step));
+    guideEl.append(list);
+    if ((e.notes || []).length) {
+      const notes = put("ul", "ready-notes");
+      for (const note of e.notes) notes.append(put("li", "ready-note", note));
+      guideEl.append(notes);
+    }
+    mount(guideEl);
+  }
+
+  function guideEnd() {
+    if (guideEl) guideEl.remove();
+    guideEl = null;
+  }
+
+  // ---------------------------------------------------------------- how it ended
+
+  function verdict(tone, title, took, paragraphs, cause) {
+    outcomeEl.textContent = "";
+    outcomeEl.dataset.tone = tone;
+    outcomeEl.append(put("div", "stamp", tone === "good" ? "[ exit 0 · ok ]" : "[ exit 1 · stopped ]"));
+    const head = put("div", "verdict-head");
+    head.append(put("div", "verdict-title", title));
+    if (took) head.append(put("span", "verdict-took", took));
+    outcomeEl.append(head);
+    for (const p of paragraphs) outcomeEl.append(put("p", null, p));
+    for (const link of links) {
+      const a = put("a", "button primary", link.label);
+      a.href = link.url;
+      outcomeEl.append(a);
+    }
+    if (cause) {
+      const more = put("details", "cause");
+      more.append(put("summary", null, "[ details ]"), put("p", null, cause));
+      outcomeEl.append(more);
+    }
+    outcomeEl.hidden = false;
+    place();
+    outcomeEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function finish(e) {
+    if (active >= 0) settle("done", status);
+    verdict("good", e.title, e.took || "", e.paragraphs || [], "");
+  }
+
+  function failure(e) {
+    if (asking) answered(asking.id);
+    sealEnd();
+    guideEnd();
+    if (active >= 0) settle("failed", "stopped after " + clock(now() - steps[active].startedAt));
+    verdict("bad", "Stopped", e.took || "", [e.advice], e.cause || "");
+  }
+
+  function end() {
+    ended = true;
+    if (asking) answered(asking.id);
+    sealEnd();
+    guideEnd();
+    stopEl.hidden = true;
+    if (source) source.close();
+    banner("aelsign is done. you can close this page.", "", "done");
+  }
+
+  // ---------------------------------------------------------------- questions
+
+  function button(label, cls, type, onClick) {
+    const b = put("button", "button " + cls, label);
+    b.type = type;
+    if (onClick) b.addEventListener("click", onClick);
+    return b;
+  }
+
+  function place() {
+    const s = steps[active];
+    if (s) s.li.append(askEl);
+    else afterEl.after(askEl);
+  }
+
+  function ask(e) {
+    asking = e;
+    askEl.textContent = "";
+    askEl.removeAttribute("aria-busy");
+    askEl.dataset.kind = e.kind;
+    askEl.onsubmit = (ev) => ev.preventDefault();
+    const eyebrow = e.kind === "ready" ? "before you start" : e.kind === "code" ? "verification"
+      : e.kind === "choose" ? "select" : e.kind === "confirm" ? "confirm" : "input";
+    askEl.append(put("p", "sheet-eyebrow", eyebrow));
+    askEl.append(put("h2", "ask-title", cap(e.question)));
+    const actions = put("div", "actions");
+    let focus = null;
+
+    if (e.kind === "text" || e.kind === "secret" || e.kind === "line") {
+      const field = put("label", "field");
+      if (e.label) field.append(put("span", "field-label", e.label));
+      const input = put("input", "input");
+      if (e.kind === "secret") {
+        input.type = "password";
+        input.autocomplete = "current-password";
+      } else if (/^e-?mail$/i.test(e.label || "")) {
+        input.type = "email";
+        input.autocomplete = "username";
+      } else {
+        input.type = "text";
+        input.autocomplete = "off";
+      }
+      input.setAttribute("autocapitalize", "off");
+      input.setAttribute("autocorrect", "off");
+      input.spellcheck = false;
+      input.enterKeyHint = "send";
+      input.placeholder = e.placeholder || "";
+      field.append(input);
+      askEl.append(field);
+      focus = input;
+      askEl.onsubmit = (ev) => {
+        ev.preventDefault();
+        if (!input.value.trim() && e.kind !== "line") return input.focus();
+        send({ value: input.value });
+      };
+      actions.append(button("[ continue ]", "primary", "submit"));
+      actions.append(button("[ cancel ]", "quiet", "button", () => send({ cancel: true })));
+    } else if (e.kind === "code") {
+      const code = put("label", "code");
+      const boxes = put("span", "boxes");
+      boxes.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < 6; i++) boxes.append(put("span", "box"));
+      const input = put("input", "code-input");
+      input.inputMode = "numeric";
+      input.autocomplete = "one-time-code";
+      input.setAttribute("aria-label", e.label || "Code");
+      const draw = () => {
+        const typed = input.value;
+        [...boxes.children].forEach((box, i) => {
+          box.textContent = typed[i] || "";
+          box.classList.toggle("next", i === typed.length && document.activeElement === input);
+        });
+      };
+      input.addEventListener("input", () => {
+        input.value = input.value.replace(/\D/g, "").slice(0, 6);
+        draw();
+        if (input.value.length === 6) send({ value: input.value });
+      });
+      input.addEventListener("focus", draw);
+      input.addEventListener("blur", draw);
+      code.append(boxes, input);
+      askEl.append(code);
+      const hints = put("ul", "hints");
+      for (const hint of e.hints || []) hints.append(put("li", hint.warning ? "hint warn" : "hint", cap(hint.text)));
+      if (hints.children.length) askEl.append(hints);
+      askEl.onsubmit = (ev) => {
+        ev.preventDefault();
+        if (input.value.length === 6) send({ value: input.value });
+      };
+      if (e.more) actions.append(button("[ other ways ]", "secondary", "button", () => send({ more: true })));
+      actions.append(button("[ cancel ]", "quiet", "button", () => send({ cancel: true })));
+      focus = input;
+    } else if (e.kind === "ready") {
+      const list = put("ol", "ready-steps");
+      for (const step of e.steps || []) list.append(put("li", "ready-step", step));
+      askEl.append(list);
+      if ((e.notes || []).length) {
+        const notes = put("ul", "ready-notes");
+        for (const note of e.notes) notes.append(put("li", "ready-note", note));
+        askEl.append(notes);
+      }
+      actions.append(button("[ " + (e.button || "start") + " ]", "primary", "button", () => send({ go: true })));
+      actions.append(button("[ cancel ]", "quiet", "button", () => send({ cancel: true })));
+    } else if (e.kind === "confirm") {
+      actions.append(button("[ yes ]", e.default ? "primary" : "secondary", "button", () => send({ yes: true })));
+      actions.append(button("[ no ]", e.default ? "secondary" : "primary", "button", () => send({ yes: false })));
+    } else if (e.kind === "choose") {
+      const list = put("ol", "choices");
+      e.options.forEach((option, i) => {
+        const li = put("li");
+        const b = button("", "choice", "button", () => send({ index: i }));
+        b.append(put("span", "idx", "[" + (i + 1) + "]"), put("span", null, option));
+        const chev = put("span", "chev", "->");
+        chev.setAttribute("aria-hidden", "true");
+        b.append(chev);
+        li.append(b);
+        list.append(li);
+      });
+      askEl.append(list);
+      // A yearly certificate is sold through a Discord ticket: the link sits
+      // under the choices, where the paid team is picked.
+      const help = put("section", "help");
+      help.append(put("p", "help-eyebrow", "# annual certificate"));
+      help.append(put("p", null, "Need a certificate that lasts a year? Open a ticket on our Discord and the team will sort you out."));
+      help.append(put("p", null, "ซื้อใบรับรองรายปี — เปิด Ticket ใน Discord"));
+      const invite = put("a", "button secondary", "");
+      invite.href = DISCORD_INVITE;
+      invite.target = "_blank";
+      invite.rel = "noopener noreferrer";
+      invite.append(ticket(), document.createTextNode("open a discord ticket"));
+      help.append(invite);
+      askEl.append(help);
+      actions.append(button("[ back ]", "quiet", "button", () => send({ cancel: true })));
+    }
+
+    askEl.append(actions);
+    place();
+    askEl.hidden = false;
+    askEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (focus) focus.focus({ preventScroll: true });
+  }
+
+  function answered(id) {
+    if (!asking || asking.id !== id) return;
+    asking = null;
+    askEl.hidden = true;
+    askEl.textContent = "";
+  }
+
+  function busy(on) {
+    if (on) askEl.setAttribute("aria-busy", "true");
+    else askEl.removeAttribute("aria-busy");
+    for (const control of askEl.querySelectorAll("button, input")) control.disabled = on;
+  }
+
+  async function send(fields) {
+    if (!asking || askEl.getAttribute("aria-busy") === "true") return;
+    const id = asking.id;
+    busy(true);
+    try {
+      const reply = await fetch("answer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ id }, fields)),
+        cache: "no-store",
+      });
+      if (!reply.ok && reply.status !== 409) throw new Error(String(reply.status));
+      if (bannerWhy === "unsent") banner("");
+    } catch (err) {
+      if (asking && asking.id === id) {
+        busy(false);
+        banner("Couldn't reach AelSign. It runs in Minis's terminal: is Minis still open?", "warn", "unsent");
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- the stream
+
+  function handle(e) {
+    heardAt(e.at);
+    switch (e.t) {
+      case "header":
+        $("version").textContent = e.version;
+        $("tagline").textContent = e.tagline;
+        $("keep").textContent = e.note;
+        $("keep").hidden = !e.note;
+        stopEl.hidden = ended;
+        break;
+      case "plan": plan(e.steps); break;
+      case "step": begin(e.n, e.title, e.at); break;
+      case "status": setStatus(e.text); break;
+      case "done": settle("done", e.summary); break;
+      case "ok": case "note": case "warn": case "detail": entry(e.t, e.text); break;
+      case "progress": progress(e); break;
+      case "progress_end": progressEnd(); break;
+      case "link": links.push(e); break;
+      case "finish": finish(e); break;
+      case "failure": failure(e); break;
+      case "ask": ask(e); break;
+      case "pin": seal(e); break;
+      case "pin_end": sealEnd(); break;
+      case "guide": guide(e); break;
+      case "guide_end": guideEnd(); break;
+      case "answered": answered(e.id); break;
+      case "end": end(); break;
+    }
+  }
+
+  function connect() {
+    source = new EventSource("events");
+    source.onmessage = (m) => handle(JSON.parse(m.data));
+    source.addEventListener("ping", (m) => heardAt(JSON.parse(m.data).at));
+    source.onopen = () => {
+      if (bannerWhy === "quiet") banner("");
+    };
+    source.onerror = () => {
+      if (ended) source.close();
+    };
+  }
+
+  // A quiet run still pings every 5 s. Three missed: AelSign isn't there.
+  setInterval(() => {
+    const s = steps[active];
+    if (s && !ended) s.head.lastElementChild.textContent = clock(now() - s.startedAt);
+    if (ended) return;
+    if (Date.now() - lastHeard > 15000) {
+      banner(heard
+        ? "AelSign isn't answering. It runs in Minis's terminal, and iOS pauses Minis when you leave it: go back to Minis to carry on."
+        : "Can't reach AelSign. Open this page from AelSign in Minis's terminal.", "warn", "quiet");
+    } else if (bannerWhy === "quiet") {
+      banner("");
+    }
+  }, 1000);
+
+  // Stop asks twice: the first tap only arms it.
+  let armed = 0;
+  stopEl.addEventListener("click", async () => {
+    if (Date.now() - armed > 3000) {
+      armed = Date.now();
+      stopEl.textContent = "[ sure? ]";
+      stopEl.classList.add("armed");
+      setTimeout(() => {
+        if (Date.now() - armed >= 3000 && !stopEl.disabled) {
+          stopEl.textContent = "[ STOP ]";
+          stopEl.classList.remove("armed");
+        }
+      }, 3100);
+      return;
+    }
+    stopEl.disabled = true;
+    stopEl.textContent = "[ stopping ]";
+    try {
+      await fetch("stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    } catch (err) {}
+  });
+
+  $("details").addEventListener("change", (ev) => {
+    document.body.classList.toggle("details", ev.target.checked);
+  });
+
+  connect();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+AelSign
+
+This work is a fork of siboot (https://github.com/FrizzleM/siboot),
+Copyright (c) 2026 Frizzle, released under the MIT License.
+
+Changes in this fork: the product name and mark (AelSign), a page rewritten
+from scratch (minis/src/web.html), the terminal live screen's colours and
+credit line (minis/src/ui.rs), the install script's names and paths, and the
+preview tooling (preview/, tools/). The engine, the pairing, signing and
+installation pipeline are upstream work and remain under the MIT License above.
+
+The binary in minis/bin is upstream's published static build, unmodified except
+for the page string it embeds, which now carries AelSign's page (compressed, and
+restored byte-for-byte in the browser). It is not a recompilation; rebuilding
+from minis/ is the supported way to ship AelSign.
