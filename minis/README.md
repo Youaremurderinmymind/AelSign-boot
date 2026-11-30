@@ -29,7 +29,22 @@ External Folders).
 
 [LCSign]: https://lcsignx.com
 
-## What AelSign is
+## Which app it installs
+
+Before signing, AelSign asks which app to install:
+
+1. **SideInstaller** — its latest release, the default;
+2. **Ksign** — v1.6 from Nyasami/Ksign;
+3. **eSign** — from the address in `AELSIGN_ESIGN_URL`, or one you paste.
+
+`--ipa PATH|URL` skips the question. After signing, the certificate and
+profile are exported for apps that sign on their own (see below).
+
+On an iPhone older than iOS 27, pairing the phone with itself is skipped: that
+is an iOS 27 feature, and the run goes on with the pairing file already saved
+(`--pairing-file` to point at one).
+
+## Signing apps that sign for themselves
 
 AelSign is a fork of [siboot](https://github.com/FrizzleM/siboot) by Frizzle
 (MIT). The engine, the pairing, signing and install pipeline are unchanged;
