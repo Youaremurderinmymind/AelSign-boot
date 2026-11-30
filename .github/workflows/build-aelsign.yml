@@ -22,20 +22,11 @@ jobs:
         with:
           submodules: recursive
 
-      # The cross-rs image carries the aarch64-linux-musl gcc, ar and a Rust
-      # toolchain; cmake and perl are what aws-lc-sys needs.
-      - name: Build in the cross image
-        run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/work" -w /work/minis \
-            -e CARGO_TERM_COLOR=always \
-            ghcr.io/cross-rs/aarch64-unknown-linux-musl:edge \
-            bash -c 'set -eux
-              rustc --version
-              cargo --version
-              apt-get update -qq
-              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends cmake perl
-              cargo build --release --target aarch64-unknown-linux-musl --bin aelsign'
+      - uses: taiki-e/install-action@cross
+
+      - name: Build (cross, aarch64 linux musl)
+        working-directory: minis
+        run: cross build --release --target aarch64-unknown-linux-musl --bin aelsign
 
       - uses: actions/upload-artifact@v4
         with:
