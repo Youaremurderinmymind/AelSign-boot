@@ -27,8 +27,8 @@ SOURCES="${AELSIGN_BASE:-$SOURCES}"
 # Of bin/aelsign-aarch64, updated with it: a download that doesn't match (an
 # error page, a cut-off transfer, a stale mirror) is never run. SIZE only
 # draws the progress bar.
-SHA256="ea91c4e25e5ac4bdcdee4bd595135a66296cdaaa0c5ea445df08f64d519b3169"
-SIZE=12340440
+SHA256="6faa6b76febd6f7c1692eb6e93d05e33db5fff4ef2ee2f55e0e8a1c3e1bdebda"
+SIZE=12209056
 
 DIR="$HOME/.aelsign/bin"
 BIN="$DIR/aelsign"
