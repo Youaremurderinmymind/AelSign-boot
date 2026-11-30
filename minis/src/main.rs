@@ -572,12 +572,18 @@ async fn pipeline(args: &Args) -> Result<()> {
         None => format!("{} signed", signed.name),
     });
 
-    if let Some(exported) = export::write(&signed.app_dir, &args.home, &signed.bundle_id)? {
-        ui::ok(&format!(
+    // Never fatal: the install matters more than the copies for other apps.
+    match export::write(&signed.app_dir, &args.home, &signed.bundle_id) {
+        Ok(Some(exported)) => ui::ok(&format!(
             "certificate and profile for LCSign/Ksign are in {} (p12 password: {})",
             exported.dir.display(),
             export::PASSWORD
-        ));
+        )),
+        Ok(None) => {}
+        Err(err) => ui::warn(&format!(
+            "Couldn't export the certificate for signing apps: {}",
+            err.advice
+        )),
     }
 
     ui::step(6, "Installing it");
