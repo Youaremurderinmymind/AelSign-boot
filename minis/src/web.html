@@ -680,7 +680,9 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
       });
       askEl.append(list);
       // A yearly certificate is sold through a Discord ticket: the link sits
-      // under the choices, where the paid team is picked.
+      // under the choices, where the paid team is picked (not under the
+      // "which app" question).
+      if (/team|certificate/i.test(e.question)) {
       const help = put("section", "help");
       help.append(put("p", "help-eyebrow", "# annual certificate"));
       help.append(put("p", null, "Need a certificate that lasts a year? Open a ticket on our Discord and the team will sort you out."));
@@ -692,6 +694,7 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
       invite.append(ticket(), document.createTextNode("open a discord ticket"));
       help.append(invite);
       askEl.append(help);
+      }
       actions.append(button("[ back ]", "quiet", "button", () => send({ cancel: true })));
     }
 

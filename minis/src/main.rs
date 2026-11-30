@@ -28,6 +28,7 @@
 mod account;
 mod bridge;
 mod devmode;
+mod device_os;
 mod download;
 mod export;
 mod fail;
@@ -524,11 +525,32 @@ async fn pipeline(args: &Args) -> Result<()> {
 
     ui::step(2, "Pairing this iPhone with AelSign");
     let pairing_path = args.pairing_path();
-    let source = pairing::ensure(args, &pairing_path).await.map_err(note)?;
-    ui::done(match source {
-        pairing::Source::Saved => "the saved pairing still works",
-        pairing::Source::Minis => "paired here in Minis",
-    });
+    // Pairing the phone with itself is iOS 27; on an older one, keep whatever
+    // pairing file there is and move on instead of stopping here.
+    match device_os::major() {
+        Some(version) if version < 27 => {
+            ui::warn(&format!(
+                "iOS {version} — pairing the iPhone with itself needs iOS 27, so this step is skipped"
+            ));
+            if !pairing_path.exists() {
+                return Err(note(Fail::new(
+                    format!(
+                        "This iOS needs a pairing file, and there's none at {}.",
+                        pairing_path.display()
+                    ),
+                    "no pairing file and no iOS 27 pairing",
+                )));
+            }
+            ui::ok("using the pairing file saved on an earlier run");
+        }
+        _ => {
+            let source = pairing::ensure(args, &pairing_path).await.map_err(note)?;
+            ui::done(match source {
+                pairing::Source::Saved => "the saved pairing still works",
+                pairing::Source::Minis => "paired here in Minis",
+            });
+        }
+    }
 
     ui::step(3, "Connecting to this iPhone through LocalDevVPN");
     let mut connection = tunnel::open(args.device, &pairing_path).await.map_err(note)?;
@@ -562,6 +584,40 @@ async fn pipeline(args: &Args) -> Result<()> {
     mobile::require_internet(mobile::Need::SignIn).await?;
     let mut session = account::sign_in(args).await?;
     ui::done(&session.team);
+
+    // Which app to install, asked before signing: SideInstaller's release is
+    // what step 1 already has; the other two are downloaded here.
+    let ipa = match (args.ipa.as_deref(), ipa) {
+        (None, kept) => {
+            let options = vec![
+                "SideInstaller — latest release".to_string(),
+                "Ksign — v1.6".to_string(),
+                "eSign — an IPA you point at".to_string(),
+            ];
+            match ui::choose("Which app should AelSign install?", &options) {
+                Some(1) => Some(download::get(&with_ipa(args, KSIGN_URL), download::Mode::Get).await?),
+                Some(2) => {
+                    let url = std::env::var("AELSIGN_ESIGN_URL")
+                        .ok()
+                        .filter(|value| !value.trim().is_empty())
+                        .or_else(|| {
+                            ui::ask_text("eSign IPA URL", "URL", "https://…", "the eSign IPA's address")
+                                .map(|value| value.trim().to_string())
+                                .filter(|value| !value.is_empty())
+                        })
+                        .ok_or_else(|| {
+                            note(Fail::new(
+                                "eSign needs an IPA address: set AELSIGN_ESIGN_URL, or paste one when asked.",
+                                "no eSign URL",
+                            ))
+                        })?;
+                    Some(download::get(&with_ipa(args, &url), download::Mode::Get).await?)
+                }
+                _ => kept,
+            }
+        }
+        _ => ipa,
+    };
 
     ui::step(5, "Signing SideInstaller for this iPhone");
     mobile::require_internet(mobile::Need::Signing).await?;
@@ -726,5 +782,16 @@ mod tests {
         ] {
             assert!(parse_args(line.split_whitespace().map(String::from)).is_err(), "{line}");
         }
+    }
+}
+
+/// Ksign, as its v1.6 release publishes it.
+const KSIGN_URL: &str = "https://github.com/Nyasami/Ksign/releases/download/v1.6/Ksign.ipa";
+
+/// `args` with `--ipa` set to `source`, for a download chosen at the prompt.
+fn with_ipa(args: &Args, source: &str) -> Args {
+    Args {
+        ipa: Some(source.to_string()),
+        ..args.clone()
     }
 }
