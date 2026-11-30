@@ -27,7 +27,7 @@ jobs:
             bash -c 'set -eux
               apt-get update -qq
               DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends cmake perl curl ca-certificates
-              find / -maxdepth 4 -name "aarch64-linux-musl-gcc" 2>/dev/null | head -3
+              ls /x-tools/*/bin/ | head -20 || true
               export PATH="/root/.cargo/bin:$PATH"
               if ! command -v cargo >/dev/null; then
                 curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --target aarch64-unknown-linux-musl
@@ -36,8 +36,9 @@ jobs:
               fi
               . /root/.cargo/env 2>/dev/null || true
               rustc --version; cargo --version
-              GCC=$(command -v aarch64-linux-musl-gcc || find / -name "aarch64-linux-musl-gcc" 2>/dev/null | head -1)
-              AR=$(command -v aarch64-linux-musl-ar || find / -name "aarch64-linux-musl-ar" 2>/dev/null | head -1)
+              export PATH="/x-tools/aarch64-unknown-linux-musl/bin:$PATH"
+              GCC=$(command -v aarch64-unknown-linux-musl-gcc)
+              AR=$(command -v aarch64-unknown-linux-musl-ar)
               echo "gcc=$GCC ar=$AR"
               export CC_aarch64_unknown_linux_musl="$GCC"
               export CXX_aarch64_unknown_linux_musl="${GCC%gcc}g++"
