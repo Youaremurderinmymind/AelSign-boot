@@ -22,11 +22,24 @@ jobs:
         with:
           submodules: recursive
 
-      - uses: taiki-e/install-action@cross
-
-      - name: Build (cross, aarch64 linux musl)
-        working-directory: minis
-        run: cross build --release --target aarch64-unknown-linux-musl --bin aelsign
+      # The whole repo is mounted at /work (main.rs reaches ../SideInstaller),
+      # and the build runs in the cross-rs image, which carries the
+      # aarch64-linux-musl gcc/ar and a Rust toolchain.
+      - name: Build
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/work" \
+            -w /work/minis \
+            -e CARGO_TERM_COLOR=always \
+            -e PATH=/usr/local/cargo/bin:/root/.cargo/bin:/usr/local/bin:/usr/bin:/bin:/bin \
+            ghcr.io/cross-rs/aarch64-unknown-linux-musl:edge \
+            bash -c 'set -eux
+              command -v cargo || ls -la /usr/local/cargo/bin /root/.cargo/bin || true
+              rustc --version
+              cargo --version
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends cmake perl
+              cargo build --release --target aarch64-unknown-linux-musl --bin aelsign'
 
       - uses: actions/upload-artifact@v4
         with:
