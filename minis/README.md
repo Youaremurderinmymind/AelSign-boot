@@ -47,7 +47,7 @@ Open Minis 1.16 or later, and Wi-Fi, or mobile data with Mobile Data Mode
 (beta, [below](#on-mobile-data)). Then, in Open Minis's terminal:
 
 ```sh
-wget -qO- https://raw.githubusercontent.com/Youaremurderinmymind/AelSign/main/minis/install.sh | sh
+wget -qO- https://raw.githubusercontent.com/Youaremurderinmymind/AelSign-boot/main/minis/install.sh | sh
 ```
 
 Where GitHub is blocked, see [below](#where-github-is-blocked).
@@ -99,7 +99,7 @@ So AelSign needs GitHub only before that:
   answer, get the script through jsDelivr too:
 
   ```sh
-  wget -qO- https://fastly.jsdelivr.net/gh/Youaremurderinmymind/AelSign@main/minis/install.sh | sh
+  wget -qO- https://fastly.jsdelivr.net/gh/Youaremurderinmymind/AelSign-boot@main/minis/install.sh | sh
   ```
 
   jsDelivr can be up to 12 hours behind GitHub, so that may install the
@@ -449,7 +449,7 @@ AelSign developer-mode
 ```
 
 Before AelSign is installed, the same is
-`wget -qO- https://raw.githubusercontent.com/Youaremurderinmymind/AelSign/main/minis/install.sh | sh -s developer-mode`.
+`wget -qO- https://raw.githubusercontent.com/Youaremurderinmymind/AelSign-boot/main/minis/install.sh | sh -s developer-mode`.
 
 It works as SideInstaller's Settings › Developer Mode does. AelSign opens the
 install's tunnel (steps 1–3, without the internet checks), and lockdownd says
@@ -504,7 +504,7 @@ script's binary:
 
 ```sh
 for f in install.sh bin/aelsign-aarch64; do
-  curl -fsS "https://purge.jsdelivr.net/gh/Youaremurderinmymind/AelSign@main/minis/$f"
+  curl -fsS "https://purge.jsdelivr.net/gh/Youaremurderinmymind/AelSign-boot@main/minis/$f"
 done
 ```
 

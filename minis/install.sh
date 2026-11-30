@@ -5,12 +5,12 @@
 #
 # In Minis's terminal (Minis › Settings › Terminal):
 #
-#   wget -qO- https://raw.githubusercontent.com/Youaremurderinmymind/AelSign/main/minis/install.sh | sh
+#   wget -qO- https://raw.githubusercontent.com/Youaremurderinmymind/AelSign-boot/main/minis/install.sh | sh
 #
 # Where raw.githubusercontent.com is blocked (mainland China, Iran), the same
 # script through jsDelivr:
 #
-#   wget -qO- https://fastly.jsdelivr.net/gh/Youaremurderinmymind/AelSign@main/minis/install.sh | sh
+#   wget -qO- https://fastly.jsdelivr.net/gh/Youaremurderinmymind/AelSign-boot@main/minis/install.sh | sh
 #
 # Afterwards `AelSign` runs it again, without downloading.
 set -eu
@@ -19,10 +19,10 @@ set -eu
 # file through jsDelivr's CDNs, which can get through where GitHub's raw files
 # don't. Whichever answers, the copy has to match SHA256, so a mirror can't
 # change what runs. AELSIGN_BASE replaces the list (one URL, or several).
-SOURCES="https://raw.githubusercontent.com/Youaremurderinmymind/AelSign/main/minis
-https://fastly.jsdelivr.net/gh/Youaremurderinmymind/AelSign@main/minis
-https://gcore.jsdelivr.net/gh/Youaremurderinmymind/AelSign@main/minis
-https://cdn.jsdelivr.net/gh/Youaremurderinmymind/AelSign@main/minis"
+SOURCES="https://raw.githubusercontent.com/Youaremurderinmymind/AelSign-boot/main/minis
+https://fastly.jsdelivr.net/gh/Youaremurderinmymind/AelSign-boot@main/minis
+https://gcore.jsdelivr.net/gh/Youaremurderinmymind/AelSign-boot@main/minis
+https://cdn.jsdelivr.net/gh/Youaremurderinmymind/AelSign-boot@main/minis"
 SOURCES="${AELSIGN_BASE:-$SOURCES}"
 # Of bin/aelsign-aarch64, updated with it: a download that doesn't match (an
 # error page, a cut-off transfer, a stale mirror) is never run. SIZE only

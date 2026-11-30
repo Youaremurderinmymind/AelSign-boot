@@ -8,7 +8,7 @@ Account, from the Linux shell of Open Minis: no computer, no certificate, no
 other app to pair with. iOS 27+ and Open Minis 1.16+.
 
 ```sh
-wget -qO- https://raw.githubusercontent.com/Youaremurderinmymind/AelSign/main/minis/install.sh | sh
+wget -qO- https://raw.githubusercontent.com/Youaremurderinmymind/AelSign-boot/main/minis/install.sh | sh
 ```
 
 See [minis/README.md](minis/README.md) for the run, the page, and the build.
