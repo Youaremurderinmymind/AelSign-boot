@@ -24,6 +24,10 @@ pub struct Exported {
     pub dir: PathBuf,
     pub p12: PathBuf,
     pub profile: PathBuf,
+    /// Every other folder the two files were copied into: Minis's shared
+    /// storage (which Settings › Shared Folders shows), and
+    /// `AELSIGN_EXPORT_DIR` when it is set (a folder mounted in Minis, say).
+    pub copies: Vec<PathBuf>,
 }
 
 /// Writes `<bundle>.p12` and `<bundle>.mobileprovision` under
@@ -94,10 +98,36 @@ pub fn write(app_dir: &Path, home: &Path, bundle_id: &str) -> Result<Option<Expo
             e.to_string(),
         )
     })?;
+    // Where a person can actually find them: Minis's shared storage, and
+    // whatever folder they named in AELSIGN_EXPORT_DIR (a mount of their
+    // Downloads, for instance).
+    let mut copies = Vec::new();
+    let mut places: Vec<PathBuf> = vec![PathBuf::from("/var/minis/shared/export")];
+    if let Ok(extra) = std::env::var("AELSIGN_EXPORT_DIR") {
+        if !extra.trim().is_empty() {
+            places.push(PathBuf::from(extra));
+        }
+    }
+    for place in places {
+        if place == dir || std::fs::create_dir_all(&place).is_err() {
+            continue;
+        }
+        let mut copied = true;
+        for name in [&p12_path, &profile_out] {
+            if let Some(file) = name.file_name() {
+                copied &= std::fs::copy(name, place.join(file)).is_ok();
+            }
+        }
+        if copied {
+            copies.push(place);
+        }
+    }
+
     Ok(Some(Exported {
         dir,
         p12: p12_path,
         profile: profile_out,
+        copies,
     }))
 }
 
